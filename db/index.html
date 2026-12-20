@@ -4094,7 +4094,13 @@ function wazaRangeCard(w,L){
       <label class="mini">相手までの距離 <input type="range" min="0" max="160" step="1" value="30" data-wrd> <b data-wrdv>3.0m</b></label>
       <label class="mini">相手の太さ <select data-wrt>
         <option value="0">0（中心だけ）</option><option value="0.3" selected>0.3m（ふつうの妖怪くらい）</option><option value="1">1m</option><option value="2">2m（大きいボス）</option><option value="4">4m</option></select></label>
-      <label class="mini" data-wraoe hidden title="ミツマタノヅチ・大ガマのスキル。ゲーム内の説明「わざの効果範囲が広くなる。」。扇形・円（形0）のわざだけ半径が+10%"><input type="checkbox" data-wra> スキル「トリプルヘッド」「ガマのまもり」（効果範囲+10%）</label>
+      <label class="mini" data-wraoe hidden>効果範囲アップ <select data-wra style="max-width:100%">
+        <option value="0" selected>なし</option>
+        <option value="3.5">+3.5%（ミツマタノヅチの魂・のぼせトンマンの魂 Lv1）</option>
+        <option value="8">+8%（同じ魂 Lv10）</option>
+        <option value="10">+10%（スキル トリプルヘッド・ガマのまもり／どんどろのＢ魂）</option>
+        <option value="18">+18%（スキル＋魂 Lv10）</option>
+        <option value="20">+20%（スキル＋どんどろのＢ魂）</option></select></label>
     </div>
     <div class="wrfig"></div>
     <div class="mini wrtxt"></div>
@@ -4102,6 +4108,8 @@ function wazaRangeCard(w,L){
       太い縦線と横線が交わる所が、わざを出したときの自分の位置です。ゲームの中の長さは 1＝10cm なので、1マス＝データの値で10です。
       判定の形・大きさ・中心はわざのデータ（ROM解析・コードで確定）、前に進む量は使い手のモーションのデータ（ROM解析）。
       相手は止まっているものとして描いています。向きは使い始めたときのまま（わざによってはねらいの方へ向き直ってから出します）。
+      <br>効果範囲アップ＝${linkSkillName("トリプルヘッド")}（ミツマタノヅチ）・${linkSkillName("ガマのまもり")}（大ガマ）が+10%、${linkI("ミツマタノヅチの魂")}・${linkI("のぼせトンマンの魂")}が+3.5〜8%（魂のLv）、${linkI("どんどろのＢ魂")}が+10%。
+      装備・オーラにはありません。スキルと魂を両方持つと<b>足し算</b>（最大+20%）。広がるのは<b>形の番号0の扇形・円だけ</b>で、四角と形の番号1〜7の扇形は変わりません（コードで確定）。
       → <a href="#/spec?a=spec-hitarea">当たり判定のしくみ</a></div>
   </div>`;
 }
@@ -4223,8 +4231,9 @@ function wrRender(id){
   const items=[], txt=[];
   const m1=x=>(x/10).toFixed(1)+"m";
   /* 倍率（TRG v12≠0：使う人の大きさ（1とみなす）× 形0なら効果範囲アップ％。ノート257） */
-  const mulOf=x=>(x.sizeMul&&(x.shape||0)===0)?(1+(st.aoe||0)/100):1;
-  el.querySelector("[data-wraoe]").hidden=!((o.place===3&&!(o.hitSec>0)&&!o.gauge?[]:[o]).concat(o.children||[]).some(x=>x.sizeMul&&(x.shape||0)===0&&x.reach));
+  /* ★ver1.88 効果範囲アップは形の番号0（TRG v7＝desc+0x2E が0）の判定すべてに効く。大きさを掛ける列（v12）とは別（月 0x005A0558・判定を作るたびに呼ぶ 0x3D5D78・ノート299） */
+  const mulOf=x=>((x.shape||0)===0)?(1+(st.aoe||0)/100):1;
+  el.querySelector("[data-wraoe]").hidden=!((o.place===3&&!(o.hitSec>0)&&!o.gauge?[]:[o]).concat(o.children||[]).some(x=>(x.shape||0)===0&&x.reach));
   /* 自分（はじめ）・前に進む矢印・判定が出る位置 */
   const bodyR=u&&u.r?u.r*0.5:2;
   const moved=Math.hypot(Pe[0],Pe[1])>=0.5, movedHit=Math.hypot(Ph[0],Ph[1])>=0.5;
@@ -4244,7 +4253,8 @@ function wrRender(id){
       （正確には 距離² ≦ 3.5m² ＋ 相手の大きさ²。大きい相手ほど少し遠くても届く。図の「当たる・当たらない」は相手の大きさを上の「相手の太さ」の値で代わりに計算）なら、その相手に当たります。
       遠いときは<b>前から±144°以内・3.5m以内</b>の敵のうち、いちばん正面に近い1体に切り替え、だれもいなければ<b>空振り</b>（当たりなし）。
       <span class="mini">押したあとに相手が離れても、当たる瞬間に距離を調べ直す処理はありません（判定のイベントの処理・判定を作る処理・直接当てる処理に距離を比べる命令が無い・コードで確認）＝押した瞬間に届いていれば当たります。
-      3.5mで決め直すのは操作キャラだけです（呼び元は操作キャラの入力処理だけ・コードで確定）。おともはAIの処理からわざを出すので この3.5mは通りません（おともが空振りする条件は未確認）。</span>`);
+      3.5mで決め直すのは操作キャラだけです（呼び元は操作キャラの入力処理だけ・コードで確定）。おともはAIの処理からわざを出すので この3.5mは通りません。
+      おともが離れたまま空振りするのを見たことがある、という実機の声があります（記憶）。おともの当たりの処理は途中までしか読めておらず、空振りの条件は未確認です。</span>`);
     if(moved) txt.push(`このモーションでは体ごと<b>前に${m1(Math.hypot(Pe[0],Pe[1]))}</b>進みますが、届くかどうかは押した瞬間の位置で決まります。`);
   } else if(o.place===1){
     if(o.useRange){ items.push({t:"circle",c:P0,r:WR_JUTSU,col:"var(--link)",dash:1,op:0.06,thin:1,label:"8m",lp:[P0[0]+WR_JUTSU*0.72,P0[1]+WR_JUTSU*0.72],anchor:"start"});
@@ -4369,7 +4379,7 @@ function bindWazaRange(){
     const us=el.querySelector("[data-wru]"); if(us) us.addEventListener("change",()=>{ st.gi=+us.value; wrRender(id); });
     const d=el.querySelector("[data-wrd]"); if(d) d.addEventListener("input",()=>{ st.dist=(+d.value)/10; wrRender(id); });
     const t=el.querySelector("[data-wrt]"); if(t) t.addEventListener("change",()=>{ st.rt=+t.value; wrRender(id); });
-    const a=el.querySelector("[data-wra]"); if(a) a.addEventListener("change",()=>{ st.aoe=a.checked?10:0; wrRender(id); });
+    const a=el.querySelector("[data-wra]"); if(a) a.addEventListener("change",()=>{ st.aoe=parseFloat(a.value)||0; wrRender(id); });
     wrRender(id);
   });
 }
@@ -18651,7 +18661,8 @@ C = 0x3C272F05 (float32) ≈ 0.010204082</pre>
     <li><b>四角の判定の訂正</b>：ほとんどの四角の判定は、判定の基準点から<b>前へ「長さ×2」のびる形</b>で、<b>後ろには届きません</b>（ver1.87 で「中心から前後に広がる」と書いたのは、調べる前に中心を前へずらす処理を見落としていました）。
       チャージショットは自分から前へ8m・左右0.8mずつです。図・地図の重ね描き・説明を直しました（ご指摘ありがとうございます）。</li>
     <li>当たる範囲の図の<b>ものさしをやめ</b>、左上に「1マス＝1m」と書き、格子の説明を足しました。</li>
-    <li>図の「効果範囲アップ」を、そのスキルの名前（ミツマタノヅチ「トリプルヘッド」・大ガマ「ガマのまもり」）で書くようにしました。</li>
+    <li>図の「効果範囲アップ」を<b>選ぶ欄</b>にしました：スキル「トリプルヘッド」「ガマのまもり」が+10%、ミツマタノヅチの魂・のぼせトンマンの魂が+3.5〜8%、どんどろのＢ魂が+10%。
+      スキルと魂は足し算で最大+20%。また、これまで「大きさを掛けるわざ」だけに効かせていたのを、<b>形の番号0の扇形・円すべて</b>に効くように直しました（コードで確定）。</li>
     <li><b>ねらえる距離と出せる距離</b>の説明を足しました：ねらい（十字ボタンのターゲット）は14m、術・弾は8m（ビッグボス戦14m）、近接は3.5m、その場に判定を置くわざは距離の決まりなし（判定の形しだい）。</li>
     <li>まっすぐ飛ぶ判定は1秒に21m進むことが分かりました（図の矢印の長さに反映）。弾を飛ばすわざの弾の大きさは、弾のモデルの側にあり未解読です。</li>
     <li><b>ベイダーモードの「ビームショット」「極太ＵＳＡビーム」</b>と、<b>エンペラーモードのひっさつわざ</b>（わざの表では名前が空欄・中身はゲットＢランチャーと同じ）のページを足しました。
